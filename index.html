@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>ZAIN.NET Crypto Futures – LONG/SHORT (Client-only, Improved)</title>
+<script src="https://unpkg.com/lightweight-charts@4.1.0/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+:root{--bg:#071024;--card:#0f1724;--muted:#9fb0c8;--text:#e6f2ff;--accent:#22c55e;--danger:#ff6b6b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,Segoe UI,Roboto,Helvetica,Arial}
+.wrap{max-width:1200px;margin:14px auto;padding:12px}
+header{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+h1{font-size:18px;margin:0}
+.controls{display:grid;grid-template-columns:repeat(12,1fr);gap:8px;width:100%}
+.c{grid-column:auto/span 3}
+@media(max-width:900px){.c{grid-column:auto/span 6}}
+@media(max-width:600px){.c{grid-column:auto/span 12}}
+input,select,button{width:100%;padding:8px;border-radius:8px;border:1px solid #21324a;background:#071822;color:var(--text)}
+button{cursor:pointer}
+button.primary{background:linear-gradient(180deg,#0b6b4f,#0a5a42);border:none;color:#e9fff1}
+.grid{display:grid;grid-template-columns:1fr 420px;gap:12px}
+@media(max-width:980px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border-radius:12px;padding:12px;border:1px solid #122033}
+#chart{height:360px}
+.list{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:10px}
+@media(max-width:980px){.list{grid-template-columns:1fr}}
+.coin{padding:10px;border-radius:10px;border:1px solid #17283a;background:linear-gradient(180deg,#071422,#081826);display:flex;flex-direction:column;gap:8px;cursor:pointer}
+.pill{display:inline-block;padding:4px 8px;border-radius:999px;font-size:12px}
+.pill.long{background:#063;color:#bfffe0}
+.pill.short{background:#600;color:#ffdede}
+.pill.neutral{background:#30343a;color:#cbd5e1}
+.muted{color:var(--muted);font-size:13px}
+.small{font-size:12px;color:#9fb0c8}
+.kpi{display:flex;gap:8px;flex-wrap:wrap}
+.kpi .box{background:#071826;padding:8px;border-radius:8px;border:1px solid #123045}
+.history{max-height:240px;overflow:auto;font-size:13px;white-space:pre-wrap}
+.footer{margin-top:12px;color:var(--muted);font-size:13px;text-align:center}
+button.small{padding:6px 8px;font-size:13px}
+.warn{color:#ffcf66}
+.signal-desc{font-size:12px;color:#a0c0ff;margin-top:2px}
+.toggle-box{display:flex;gap:6px;flex-wrap:wrap;font-size:12px}
+.toggle-box label{display:flex;align-items:center;gap:4px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:9999}
+.modal .box{width:min(920px,96vw);max-height:88vh;overflow:auto;background:#0f1724;border:1px solid #21324a;border-radius:12px;padding:14px}
+.modal h3{margin:0 0 8px 0}
+.modal .close{float:right;cursor:pointer;font-size:18px;color:#9fb0c8}
+.section{background:#0b1320;border:1px solid #1b2b42;border-radius:10px;padding:10px;margin:8px 0}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.copy-btn{background:#0b1b28;border:1px solid #21324a;padding:6px 10px;border-radius:8px;color:var(--text);cursor:pointer}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<h1>ZAIN.NET Crypto Futures – <a style="color:#3ddc84;text-decoration:none" href="https://wa.me/6285231176597" target="_blank">WA (085231176597)</a></h1>
+<div class="small muted">Futures USDT-M • EMA/RSI/MACD/BB • Fibonacci • Golden Cross • Chart • History</div>
+</header>
+
+<section class="card controls" style="margin-bottom:12px">
+<div class="c"><label>Timeframe<select id="tf"><option>1m</option><option>3m</option><option>5m</option><option>15m</option><option selected>1h</option><option>4h</option><option>1d</option></select></label></div>
+<div class="c"><label>Jumlah candle<input id="limit" type="number" min="50" max="1000" value="300"></label></div>
+<div class="c"><label>Interval (detik)<input id="interval" type="number" min="5" value="60"></label></div>
+<div class="c"><label>Top N USDT<input id="topN" type="number" min="5" max="500" value="40"></label></div>
+<div class="c"><label>Modal (USD)<input id="capital" type="number" value="1000"></label></div>
+<div class="c"><label>Risk (%)<input id="risk" type="number" step="0.1" value="1.0"></label></div>
+<div class="c"><label>Filter<select id="filter"><option value="all">Semua</option><option value="long">LONG</option><option value="short">SHORT</option><option value="neutral">NEUTRAL</option></select></label></div>
+<div class="c"><label>Sort<select id="sort"><option value="volume">Volume</option><option value="change">%Change</option><option value="score">Score</option><option value="symbol">Symbol</option></select></label></div>
+<div class="c"><label>Search<input id="search" placeholder="BTC, ETH..." /></label></div>
+<div class="c"><label>Concurrency<input id="concurrency" type="number" min="1" max="15" value="6"></label></div>
+
+<div class="c" style="grid-column:span 12">
+  <div class="toggle-box">
+    <label><input type="checkbox" id="useEMA" checked>EMA</label>
+    <label><input type="checkbox" id="useRSI" checked>RSI</label>
+    <label><input type="checkbox" id="useMACD" checked>MACD</label>
+    <label><input type="checkbox" id="useBB" checked>BB</label>
+    <label><input type="checkbox" id="useFIB" checked>Fibonacci</label>
+  </div>
+</div>
+
+<div class="c"><button class="primary" id="startBtn">Start Scan</button></div>
+<div class="c"><button id="stopBtn">Stop</button></div>
+<div class="c"><button id="exportCSV">Export CSV</button></div>
+<div class="c"><button id="exportJSON">Export JSON</button></div>
+</section>
+
+<div class="grid">
+<div>
+<div class="card">
+<div style="display:flex;justify-content:space-between;align-items:center">
+<div class="kpi" id="kpis"></div>
+<div><span class="small muted">Status: </span><span id="status" class="small">Idle</span></div>
+</div>
+<div id="warn" class="small warn" style="margin-top:6px"></div>
+<div id="list" class="list" style="margin-top:12px"></div>
+</div>
+
+<div class="card" style="margin-top:12px">
+<h3>History (localStorage)</h3>
+<div style="display:flex;gap:8px;margin-bottom:8px">
+<button id="clearHistory" class="small">Clear History</button>
+<button id="downloadHistory" class="small">Download JSON</button>
+</div>
+<div id="history" class="history muted"></div>
+</div>
+</div>
+
+<div>
+<div class="card">
+<h3>Chart</h3>
+<div id="chart"></div>
+<div id="chartInfo" class="small muted" style="margin-top:8px"></div>
+</div>
+
+<div class="card" style="margin-top:12px">
+<h3>Logs</h3>
+<div id="log" class="small muted" style="max-height:160px;overflow:auto"></div>
+</div>
+</div>
+</div>
+
+<div class="footer">Create by ZAIN.NET • <a style="color:#3ddc84;text-decoration:none" href="https://wa.me/6285231176597" target="_blank">WA:085231176597</a> • DYOR.</div>
+</div>
+
+<!-- Modal -->
+<div class="modal" id="modal">
+  <div class="box">
+    <span id="modalClose" class="close">✕</span>
+    <h3 id="modalTitle">Detail</h3>
+    <div id="modalMM" class="section"></div>
+    <div id="modalKeterangan" class="section"></div>
+    <div id="modalActions" class="section"></div>
+  </div>
+</div>
+
+<script>
+// ======== UTILITIES ========
+const DOM = s => document.querySelector(s);
+const fmt = (n,d=4) => (Number.isFinite(+n) ? Number(n).toLocaleString(undefined,{maximumFractionDigits:d}) : n);
+const sleep = ms => new Promise(r=>setTimeout(r,ms));
+const PROXY = 'https://api.allorigins.win/raw?url=';
+
+// ======== FETCH with simple fallback ========
+async function tryFetch(url, retries=2){
+  const tries = [url, PROXY + encodeURIComponent(url)];
+  let lastErr = null;
+  for(const u of tries){
+    for(let i=0;i<=retries;i++){
+      try{
+        const resp = await fetch(u, {cache:'no-store'});
+        if(!resp.ok) throw new Error('HTTP '+resp.status);
+        const j = await resp.json();
+        log('fetched '+u);
+        return j;
+      }catch(e){
+        lastErr = e;
+        await sleep(250*(i+1));
+      }
+    }
+  }
+  throw lastErr;
+}
+
+// ======== INDICATORS ========
+function SMA(data, p){
+  const out=[]; let s=0;
+  for(let i=0;i<data.length;i++){
+    s += data[i];
+    if(i>=p) s -= data[i-p];
+    out.push(i>=p-1 ? s/p : null);
+  }
+  return out;
+}
+function EMA(data, p){
+  const out=[]; const k = 2/(p+1); let prev=null;
+  for(let i=0;i<data.length;i++){
+    prev = prev===null ? data[i] : (data[i]-prev)*k + prev;
+    out.push(prev);
+  }
+  return out;
+}
+function RSI(closes, p=14){
+  const out = Array(closes.length).fill(null);
+  let g=0,l=0;
+  for(let i=1;i<closes.length;i++){
+    const d = closes[i]-closes[i-1];
+    const gg = Math.max(d,0), ll = Math.max(-d,0);
+    if(i<=p){ g+=gg; l+=ll; if(i===p){ const rs=g/Math.max(l,1e-9); out[i]=100-100/(1+rs); } }
+    else { g=(g*(p-1)+gg)/p; l=(l*(p-1)+ll)/p; const rs=g/Math.max(l,1e-9); out[i]=100-100/(1+rs); }
+  }
+  return out;
+}
+function MACD(closes,f=12,s=26,sig=9){
+  const emaF = EMA(closes,f), emaS = EMA(closes,s);
+  const macd = emaF.map((v,i)=> v - emaS[i]);
+  const sigLine = EMA(macd, sig);
+  return {macd, sig: sigLine, hist: macd.map((v,i)=> v - sigLine[i])};
+}
+function BB(closes,p=20,mul=2){
+  const sma = SMA(closes,p);
+  return closes.map((c,i)=>{
+    if(i < p-1) return null;
+    const slice = closes.slice(i-p+1, i+1);
+    const mean = sma[i];
+    const sd = Math.sqrt(slice.reduce((a,b)=>a+(b-mean)**2,0)/p);
+    return {upper: mean + mul*sd, mid: mean, lower: mean - mul*sd};
+  });
+}
+
+// ======== CHART ========
+let chart = null, series = null, ema50Series=null, ema200Series=null, bbUpper=null, bbLower=null;
+function initChart(){
+  if(chart) return;
+  chart = LightweightCharts.createChart(DOM('#chart'), { width: 480, height: 360, rightPriceScale:{borderVisible:false}, timeScale:{borderVisible:false} });
+  series = chart.addCandlestickSeries();
+}
+
+// update chart with ohlc array
+async function updateChart(symbol, tf, limit){
+  try{
+    const klines = await tryFetch(`https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=${tf}&limit=${limit}`);
+    const ohlc = klines.map(k=>({ time: k[0]/1000, open:+k[1], high:+k[2], low:+k[3], close:+k[4] }));
+    series.setData(ohlc);
+    DOM('#chartInfo').innerText = `Chart for ${symbol} • ${tf} • candles ${limit}`;
+    return ohlc;
+  }catch(e){
+    log('updateChart error: '+e.message);
+    DOM('#chartInfo').innerText = `Chart error for ${symbol}: ${e.message}`;
+    return null;
+  }
+}
+
+// ======== HISTORY ========
+DOM('#clearHistory').onclick = ()=>{ localStorage.removeItem('zain_history'); renderHistory(); };
+DOM('#downloadHistory').onclick = ()=>{
+  const data = localStorage.getItem('zain_history')||'[]';
+  const blob = new Blob([data], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href=url; a.download='history.json'; a.click();
+};
+function saveHistory(results){
+  const hist = JSON.parse(localStorage.getItem('zain_history')||'[]');
+  hist.push({time: new Date().toISOString(), results});
+  localStorage.setItem('zain_history', JSON.stringify(hist));
+  renderHistory();
+}
+function renderHistory(){
+  const hist = JSON.parse(localStorage.getItem('zain_history')||'[]');
+  DOM('#history').innerText = JSON.stringify(hist, null, 2);
+}
+
+// ======== LOG ========
+function log(msg){
+  const l = DOM('#log');
+  l.innerText += msg + '\n';
+  l.scrollTop = l.scrollHeight;
+}
+
+// ======== MM & Narrative helpers ========
+function deriveMM(direction, lastPrice, capital, riskPct, fibLevels){
+  // SL default 2% from entry
+  const stopLoss = direction === 'LONG' ? lastPrice * 0.98 : lastPrice * 1.02;
+  const riskPerUnit = Math.abs(lastPrice - stopLoss);
+  if(riskPerUnit === 0) return null;
+  // base TP targets at 2x,3x,4x risk
+  const base2 = direction==='LONG' ? lastPrice + 2*riskPerUnit : lastPrice - 2*riskPerUnit;
+  const base3 = direction==='LONG' ? lastPrice + 3*riskPerUnit : lastPrice - 3*riskPerUnit;
+  const base4 = direction==='LONG' ? lastPrice + 4*riskPerUnit : lastPrice - 4*riskPerUnit;
+  function snap(target, isLong){
+    if(!fibLevels || !fibLevels.length) return target;
+    const levels = [...fibLevels].sort((a,b)=>a-b);
+    if(isLong){
+      return levels.find(x=>x>=target) ?? target;
+    } else {
+      const rev = [...levels].reverse();
+      return rev.find(x=>x<=target) ?? target;
+    }
+  }
+  const tp1 = snap(base2, direction==='LONG');
+  const tp2 = snap(base3, direction==='LONG');
+  const tp3 = snap(base4, direction==='LONG');
+  const rr1 = Math.abs(tp1 - lastPrice) / riskPerUnit;
+  if(rr1 < 2) return null; // enforce RR >= 2
+  const positionSize = (capital * (riskPct/100)) / riskPerUnit;
+  return { entry: lastPrice, stopLoss, tp1, tp2, tp3, rr1, positionSize, riskPerUnit };
+}
+
+function ensureMinWords(text, minWords=100){
+  const words = text.trim().split(/\s+/).filter(Boolean).length;
+  if(words >= minWords) return text;
+  // Add explanatory filler sentences until reach minWords
+  let extra = ' Sebagai tambahan, perhatikan manajemen risiko, gunakan konfirmasi multi-timeframe, dan sesuaikan posisi dengan modal serta toleransi risiko. ';
+  let out = text;
+  while(out.trim().split(/\s+/).filter(Boolean).length < minWords){
+    out += extra;
+  }
+  return out;
+}
+
+function buildNarrative(symbol, lastPrice, ema50, ema200, rsiArr, macdObj, bbArr, fibLevels, direction){
+  const rsi = rsiArr[rsiArr.length-1] ?? null;
+  const macdV = macdObj.macd[macdObj.macd.length-1];
+  const sigV = macdObj.sig[macdObj.sig.length-1];
+  const bbLast = bbArr[bbArr.length-1];
+  const trendUp = ema50[ema50.length-1] > ema200[ema200.length-1];
+  const crossUp = ema50[ema50.length-2] < ema200[ema200.length-2] && ema50[ema50.length-1] > ema200[ema200.length-1];
+  const crossDn = ema50[ema50.length-2] > ema200[ema200.length-2] && ema50[ema50.length-1] < ema200[ema200.length-1];
+
+  const parts = [];
+  parts.push(`Analisa teknikal untuk ${symbol}: harga terakhir berada pada ${fmt(lastPrice)}. Struktur tren jangka menengah saat ini ${trendUp ? 'cenderung naik (EMA50 di atas EMA200)' : 'cenderung lemah atau datar (EMA50 di bawah EMA200)'}.`);
+  if(crossUp) parts.push('Telah terdeteksi sinyal Golden Cross dimana EMA jangka pendek melintasi dari bawah ke atas EMA jangka panjang—ini biasanya mengindikasikan peningkatan momentum bullish.');
+  if(crossDn) parts.push('Terjadi Death Cross; peringatan untuk potensi pelemahan lebih lanjut jika tidak ada konfirmasi pembalikan.');
+  parts.push(`RSI(14) saat ini berada di kisaran ${fmt(rsi ?? 0,2)}, yang menandakan ${rsi<30 ? 'kondisi oversold berpeluang rebound' : rsi>70 ? 'kondisi overbought rawan koreksi' : 'kondisi netral dan perlu konfirmasi tambahan'}.`);
+  parts.push(`Momentum MACD menunjukkan selisih ${fmt(macdV - sigV,4)} (${macdV > sigV ? 'bias bullish' : 'bias bearish'}).`);
+  if(bbLast){
+    const pos = lastPrice > bbLast.upper ? 'di atas upper band (ekstensi jangka pendek)' : lastPrice < bbLast.lower ? 'di bawah lower band (tekanan jual ekstrem)' : 'di sekitar pita tengah Bollinger (konsolidasi)';
+    parts.push(`Bollinger Bands menempatkan harga ${pos}, ini membantu menilai apakah pergerakan saat ini kuat atau hanya noise.`);
+  }
+  if(fibLevels && fibLevels.length){
+    parts.push(`Level Fibonacci kunci dari range swing terakhir: ${fibLevels.map(f=>fmt(f)).join(', ')} — gunakan level ini sebagai acuan support/resistance untuk menentukan TP selanjutnya.`);
+  }
+  parts.push(`Kesimpulan sementara: sistem memberi sinyal ${direction}. Namun penting untuk melakukan verifikasi multi-timeframe, memeriksa volume, dan menetapkan SL serta TP sesuai manajemen risiko. Hindari over-leverage dan pastikan RR minimal 1:2 seperti aturan sistem.`);
+  let narrative = parts.join(' ');
+  narrative = ensureMinWords(narrative, 100);
+  return narrative;
+}
+
+// ======== SCANNER (concurrent pool) ========
+let abort = false;
+DOM('#startBtn').onclick = ()=>{ abort=false; startScan(); };
+DOM('#stopBtn').onclick = ()=>{ abort=true; DOM('#status').innerText='Stopped'; };
+
+async function startScan(){
+  initChart();
+  const tf = DOM('#tf').value;
+  const limit = +DOM('#limit').value;
+  const topN = +DOM('#topN').value;
+  const capital = +DOM('#capital').value;
+  const risk = +DOM('#risk').value;
+  const conc = Math.max(1, Math.min(15, +DOM('#concurrency').value||6));
+  const useEMA = DOM('#useEMA').checked, useRSI = DOM('#useRSI').checked, useMACD = DOM('#useMACD').checked, useBB = DOM('#useBB').checked, useFIB = DOM('#useFIB').checked;
+
+  DOM('#status').innerText = 'Scanning...';
+  log('Start scan');
+
+  // fetch tickers and filter USDT pairs
+  let tickers;
+  try{
+    tickers = await tryFetch('https://fapi.binance.com/fapi/v1/ticker/24hr');
+  }catch(e){
+    DOM('#warn').innerText = 'Gagal fetch ticker: '+e.message;
+    DOM('#status').innerText = 'Idle';
+    return;
+  }
+  const usdt = tickers.filter(t => t.symbol && t.symbol.endsWith('USDT'));
+  usdt.sort((a,b)=> +b.quoteVolume - +a.quoteVolume);
+  const coins = usdt.slice(0, topN);
+
+  // concurrent processing pool
+  const results = [];
+  let idx = 0;
+  async function worker(){
+    while(idx < coins.length && !abort){
+      const cur = coins[idx++];
+      try{
+        const symbol = cur.symbol;
+        const klines = await tryFetch(`https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=${tf}&limit=${limit}`);
+        if(!klines || klines.length < 50) { log(symbol + ' insufficient klines'); continue; }
+        const closes = klines.map(k=>+k[4]);
+        const ema50 = EMA(closes, 50), ema200 = EMA(closes, 200);
+        const rsi = RSI(closes);
+        const macd = MACD(closes);
+        const bb = BB(closes);
+        const lastPrice = closes[closes.length-1];
+        let long=false, short=false, reasonArr=[];
+        if(useEMA){
+          if(ema50[ema50.length-2] < ema200[ema200.length-2] && ema50[ema50.length-1] > ema200[ema200.length-1]) { long=true; reasonArr.push('Golden Cross'); }
+          if(ema50[ema50.length-2] > ema200[ema200.length-2] && ema50[ema50.length-1] < ema200[ema200.length-1]) { short=true; reasonArr.push('Death Cross'); }
+        }
+        if(useRSI){
+          if(rsi[rsi.length-1] < 30) { long=true; reasonArr.push('RSI oversold'); }
+          if(rsi[rsi.length-1] > 70) { short=true; reasonArr.push('RSI overbought'); }
+        }
+        if(useMACD){
+          if(macd.macd[macd.macd.length-1] - macd.sig[macd.sig.length-1] > 0) { long=true; reasonArr.push('MACD bullish'); }
+          if(macd.macd[macd.macd.length-1] - macd.sig[macd.sig.length-1] < 0) { short=true; reasonArr.push('MACD bearish'); }
+        }
+        const high = Math.max(...closes.slice(-50)), low = Math.min(...closes.slice(-50));
+        const fibLevels = useFIB ? [0,0.236,0.382,0.5,0.618,0.786,1].map(f => low + (high-low)*f) : [];
+        const direction = long && !short ? 'LONG' : short && !long ? 'SHORT' : (long ? 'LONG' : 'NEUTRAL');
+        const mm = deriveMM(direction, lastPrice, capital, risk, fibLevels);
+        if(!mm){ log(symbol + ' skipped (RR < 2 or invalid)'); continue; }
+        const narrative = buildNarrative(symbol, lastPrice, ema50, ema200, rsi, macd, bb, fibLevels, direction);
+        let score = 0; if(long) score+=2; if(short) score-=2; score += (direction==='LONG'?1:(direction==='SHORT'?-1:0));
+        results.push({ symbol, lastPrice, direction, score, mm, reason: reasonArr.join('; '), fibLevels, ohlc: klines.map(k=>({time:k[0]/1000,open:+k[1],high:+k[2],low:+k[3],close:+k[4]})), narrative });
+      }catch(e){
+        log('error ' + (cur && cur.symbol ? cur.symbol + ': ' : '') + e.message);
+      }
+    }
+  }
+
+  // start workers
+  const workers = [];
+  for(let w=0; w<conc; w++) workers.push(worker());
+  await Promise.all(workers);
+
+  if(abort){ DOM('#status').innerText = 'Stopped'; return; }
+
+  // sort by score then volume (approx)
+  results.sort((a,b)=> b.score - a.score);
+  renderResults(results);
+  saveHistory(results);
+  DOM('#status').innerText = 'Idle';
+  if(results[0]){
+    series.setData(results[0].ohlc);
+    DOM('#chartInfo').innerText = `Chart: ${results[0].symbol}`;
+  }
+}
+
+// ======== RENDER
